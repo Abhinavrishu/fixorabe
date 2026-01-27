@@ -31,188 +31,216 @@ app.use(API_ROUTE_REGEX,(req, res, next) => {
 });
 
 
+/* ---------------- GEMINI SETUP ---------------- */
+
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+
+/* ---------------- SUPABASE SETUP ---------------- */
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_KEY
 );
 
-/* ------------------ HELPERS ------------------ */
+/* ---------------- EMBEDDING ---------------- */
 
-// 🔹 Embed QUERY
-async function embedQuery(text) {
-
+async function embed(text) {
   const model = genAI.getGenerativeModel({
     model: "models/text-embedding-004"
   });
 
   const res = await model.embedContent({
-    content: {
-      parts: [{ text }]
-    }
+    content: { parts: [{ text }] }
   });
 
   return res.embedding.values;
 }
 
-// 🔹 Search vector DB
-async function searchVectorDB(vector) {
+/* ---------------- VECTOR SEARCH ---------------- */
 
-  const { data, error } = await supabase.rpc(
-  "match_documents",
-  {
-    query_embedding: vector,
-    match_count: 5
-  }
-);
-
-if (error) {
-  console.error(error);
-  return res.json({
-    answer: "❌ Vector search failed. Check database function."
+async function vectorSearch(embedding, limit = 5) {
+  const { data, error } = await supabase.rpc("match_documents", {
+    query_embedding: embedding,
+    match_count: limit
   });
-}
-if (!data || data.length === 0) {
-  return res.json({
-    answer: "⚠️ No relevant security information found in knowledge base."
-  });
-}
-return data;
 
+  if (error) throw error;
+  return data || [];
 }
 
-// 🔹 Ask Gemini (Fixora)
-async function askGemini(context, userText) {
+/* ---------------- MULTI QUERY GENERATOR ---------------- */
 
+async function generateMultiQueries(userQuery) {
   const model = genAI.getGenerativeModel({
-    model: "gemini-3-flash-preview"
+    model: "gemini-2.5-flash"
   });
 
   const prompt = `
-SYSTEM:
-You are Fixora, a senior cybersecurity auditor hired to perform a professional security assessment.
+Generate up to 3 alternative search queries
+for the user question.
 
-Your output will be reviewed by security engineers and judges.
-If your report is shallow, you FAIL.
+Rules:
+- Max 3 queries
+- Short (max 12 words)
+- Same intent, different phrasing
+- Output ONLY valid JSON array
 
-STRICT RULES:
-- You MUST write like a penetration tester.
-- NO storytelling.
-- NO motivational language.
-- NO casual tone.
-- NO emojis.
-- NO filler words.
-- Be critical.
-- Be precise.
-- Assume the system is insecure unless proven otherwise.
+User question:
+${userQuery}
+`;
 
-DATA USAGE:
-- Use ONLY the provided context.
-- NEVER hallucinate.
-- If information is missing, say:
-  "Insufficient data in knowledge base."
+  const result = await model.generateContent(prompt);
+  const raw = result.response.text().trim();
 
-OUTPUT FORMAT (FOLLOW EXACTLY):
+  try {
+    const queries = JSON.parse(raw);
+    return Array.isArray(queries) && queries.length
+      ? queries.slice(0, 3)
+      : [userQuery];
+  } catch {
+    return [userQuery];
+  }
+}
 
-================================================
-FIXORA SECURITY AUDIT REPORT
-================================================
+/* ---------------- ANSWER GENERATION ---------------- */
 
-TARGET:
-DATE:
-OVERALL RISK: CRITICAL / HIGH / MEDIUM / LOW
+async function answerWithContext(context, question) {
+  const model = genAI.getGenerativeModel({
+    model: "gemini-2.5-flash"
+  });
 
-------------------------------------------------
-1. EXECUTIVE SUMMARY
-------------------------------------------------
-- One paragraph. Max 4 lines.
-- State core risks only.
+  const prompt = `
+Answer ONLY using the context below.
+If insufficient, say: "Insufficient data in knowledge base."
+see the code snippet and answer in following details
 
-------------------------------------------------
-2. CONFIRMED VULNERABILITIES
-------------------------------------------------
+ ------------------------------------------------
+ 1. EXECUTIVE SUMMARY
+ ------------------------------------------------
+ - One paragraph. Max 4 lines.
+ - State core risks only.
 
-[1] Vulnerability Name
-OWASP Category:
-CWE:
-Root Cause:
-Attack Scenario:
-Impact:
+ ------------------------------------------------
+ 2. CONFIRMED VULNERABILITIES
+ ------------------------------------------------
 
-[2] Vulnerability Name
-OWASP Category:
-CWE:
-Root Cause:
-Attack Scenario:
-Impact:
+ [1] Vulnerability Name
+ OWASP Category:
+ CWE:
+ Root Cause:
+ Attack Scenario:
+ Impact:
 
-------------------------------------------------
-3. RISK EVALUATION
-------------------------------------------------
-- Explain why severity is what it is.
-- Business + technical impact.
+ [2] Vulnerability Name
+ OWASP Category:
+ CWE:
+ Root Cause:
+ Attack Scenario:
+ Impact:
 
-------------------------------------------------
-4. REMEDIATION (MANDATORY)
-------------------------------------------------
-- Exact fixes.
-- Secure code snippets.
+ ------------------------------------------------
+ 3. RISK EVALUATION
+ ------------------------------------------------
+ - Explain why severity is what it is.
+ - Business + technical impact.
+
+ ------------------------------------------------
+ 4. REMEDIATION (MANDATORY)
+ ------------------------------------------------
+ - Exact fixes.
+ - Secure code snippets.
 - Configuration changes.
 - Architectural improvements.
 
 ------------------------------------------------
 5. SECURITY HARDENING
 ------------------------------------------------
-- Preventive controls.
+ - Preventive controls.
 - Monitoring.
-- Logging.
-- WAF / Rate limiting / IAM.
+ - Logging.
+ - WAF / Rate limiting / IAM.
 
-------------------------------------------------
-6. FINAL VERDICT
-------------------------------------------------
-PASS / FAIL
-One sentence justification.
+ ------------------------------------------------
+ 6. FINAL VERDICT
+ ------------------------------------------------
+ PASS / FAIL
+ One sentence justification.
 
-================================================
-
+ ================================================
 BEHAVIOR:
-- Talk like a consultant charging $500/hour.
+ - Talk like a consultant charging $500/hour.
 - Be direct.
-- Be harsh.
-- No compliments.
-- No soft words.
+ - Be harsh.
+ - No compliments.
+ - No soft words.
 
 REMEMBER:
 You are NOT ChatGPT.
-You are Fixora.
-
-CONTEXT:
+ You are Fixora.
+Context:
 ${context}
 
-USER QUERY:
-${userText}
-
-Give professional security audit.
+Question:
+${question}
 `;
 
   const res = await model.generateContent(prompt);
- 
-
-
-  return res.response.text();
+  return res.response.text().trim();
 }
 
-// 🔹 PDF extract
-async function extractPDF(path) {
+/* ---------------- FULL RAG PIPELINE ---------------- */
 
-  const buffer = fs.readFileSync(path);
-  const data = await PDFParse(buffer);
-  return data.text;
+async function runRAG(userQuery) {
+  // 1️⃣ generate multi queries
+  const queries = await generateMultiQueries(userQuery);
+
+  const partialAnswers = [];
+
+  for (const query of queries) {
+    // 2️⃣ embed query
+    const vector = await embed(query);
+
+    // 3️⃣ retrieve documents
+    const docs = await vectorSearch(vector);
+
+    if (!docs.length) {
+      partialAnswers.push({
+        query,
+        answer: "Insufficient data in knowledge base."
+      });
+      continue;
+    }
+
+    // 4️⃣ build context
+    const context = docs
+      .map((d, i) => `SOURCE ${i + 1}:\n${d.content}`)
+      .join("\n\n");
+
+    // 5️⃣ generate partial answer
+    const answer = await answerWithContext(context, query);
+
+    partialAnswers.push({ query, answer });
+  }
+
+  // 6️⃣ merge partial answers
+  const mergeModel = genAI.getGenerativeModel({
+    model: "gemini-2.5-flash"
+  });
+
+  const mergePrompt = `
+Merge the following answers into ONE final response.
+Do not add new information.
+
+${JSON.stringify(partialAnswers, null, 2)}
+`;
+
+  const final = await mergeModel.generateContent(mergePrompt);
+
+  return final.response.text().trim();
 }
 
-/* ------------------ API ------------------ */
+/* ---------------- DEMO ---------------- */
+
 
 app.post("/ask", upload.single("file"), async (req, res) => {
 
@@ -236,26 +264,7 @@ app.post("/ask", upload.single("file"), async (req, res) => {
         error: "Send text or file"
       });
     }
-
-    /* -------- EMBED QUERY -------- */
-    const queryVector = await embedQuery(userText);
-
-    /* -------- VECTOR SEARCH -------- */
-    const matches = await searchVectorDB(queryVector);
-
-    if (!matches||matches.length===0) {
-      return res.json({
-        answer: "Insufficient data in knowledge base."
-      });
-    }
-
-    /* -------- CONTEXT -------- */
-    const context = matches
-      .map((m, i) => `SOURCE ${i+1}:\n${m.content}`)
-      .join("\n\n");
-
-    /* -------- LLM -------- */
-    const answer = await askGemini(context, userText);
+    const answer = await runRAG(userText);
 
     res.json({
       sources: matches.length,
