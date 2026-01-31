@@ -15,7 +15,7 @@ const supabase = createClient(
 async function agenticChunking(text) {
 
   const model = genAI.getGenerativeModel({
-    model: "gemini-3-pro-preview"
+    model: "gemini-2.5-flash"
   });
 
   const prompt = `

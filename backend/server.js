@@ -64,7 +64,9 @@ async function answerWithContext(context, question) {
 
   const prompt = `
 Answer ONLY using the context below.
-If insufficient, say: "Insufficient data in knowledge base."
+If and only if insufficient, say: "Insufficient data in knowledge base."
+
+
 
 ------------------------------------------------
 1. EXECUTIVE SUMMARY
@@ -99,7 +101,7 @@ ${question}
 `;
 
   const res = await model.generateContent(prompt);
-  return res.response.text().trim();
+  return res.response.text();
 }
 
 async function runRAG(userQuery) {
