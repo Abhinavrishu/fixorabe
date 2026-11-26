@@ -1,0 +1,146 @@
+{
+  "title": "A01:2025 Broken Access Control",
+  "sections": {
+    "Background.": "Broken Access Control remains the most prevalent application security risk. Across multiple languages and platforms, improper enforcement of authorization rules allows attackers to access resources, manipulate files, execute unauthorized operations, or escalate privileges. The provided examples demonstrate how weak validation, improper trust boundaries, and insecure design choices lead to access control failures across applications, cloud environments, CI/CD pipelines, and hardware logic.",
+    
+    "Score table.": {
+      "CWEs Mapped": 40,
+      "Max Incidence Rate": "20.15%",
+      "Avg Incidence Rate": "3.74%",
+      "Max Coverage": "100.00%",
+      "Avg Coverage": "42.93%",
+      "Avg Weighted Exploit": 7.04,
+      "Avg Weighted Impact": 3.84,
+      "Total Occurrences": 1839701,
+      "Total CVEs": 32654
+    },
+
+    "Description.": "Access control enforces policy such that users cannot act outside their intended permissions. Failures typically result in unauthorized data access, modification, deletion, or execution of privileged functionality. The screenshots demonstrate multiple access control failures including path traversal, missing authentication, unsafe file uploads, code injection, improper authorization logic, CI/CD environment poisoning, and hardware-level authorization bypasses.",
+
+    "Common Weaknesses Observed.": [
+      "CWE-22: Improper Limitation of a Pathname to a Restricted Directory (Path Traversal)",
+      "CWE-306: Missing Authentication for Critical Function",
+      "CWE-284: Improper Access Control",
+      "CWE-732: Incorrect Permission Assignment for Critical Resource",
+      "CWE-94: Code Injection",
+      "CWE-93: Improper Neutralization of CRLF Sequences",
+      "CWE-1284: Improper Validation of Specified Quantity in Input",
+      "CWE-312: Cleartext Storage of Sensitive Information",
+      "CWE-200: Exposure of Sensitive Information",
+      "CWE-787: Out-of-bounds Write",
+      "CWE-416: Use After Free"
+    ],
+
+    "Demonstrative Examples.": [
+      {
+        "id": 1,
+        "language": "Java",
+        "title": "Unvalidated file path from system property",
+        "vulnerability": "Path Traversal",
+        "cwe": ["CWE-22"],
+        "description": "A file path is read from a system property and used directly to create a File object without validation.",
+        "impact": "Attackers controlling system properties can access arbitrary files.",
+        "exploit_likelihood": "High"
+      },
+      {
+        "id": 2,
+        "language": "Perl",
+        "title": "Incomplete path sanitization using regex",
+        "vulnerability": "Path Traversal",
+        "cwe": ["CWE-22"],
+        "description": "Regex removes only the first '../' occurrence, allowing directory traversal.",
+        "impact": "Sensitive files such as /etc/passwd can be read.",
+        "exploit_likelihood": "High"
+      },
+      {
+        "id": 3,
+        "language": "Java",
+        "title": "Allowlist prefix check bypass",
+        "vulnerability": "Improper Access Control",
+        "cwe": ["CWE-284"],
+        "description": "Path validation only checks prefix but does not normalize traversal sequences.",
+        "impact": "Unauthorized deletion of files outside allowed directory.",
+        "exploit_likelihood": "High"
+      },
+      {
+        "id": 4,
+        "language": "Java + HTML",
+        "title": "Unrestricted file upload with path traversal",
+        "vulnerability": "Unrestricted File Upload",
+        "cwe": ["CWE-22", "CWE-434"],
+        "description": "User-supplied filenames are written directly to the server filesystem.",
+        "impact": "Remote file overwrite and possible code execution.",
+        "exploit_likelihood": "High"
+      },
+      {
+        "id": 5,
+        "language": "Python",
+        "title": "Absolute path override via os.path.join",
+        "vulnerability": "Path Traversal",
+        "cwe": ["CWE-22"],
+        "description": "Absolute paths override the intended working directory.",
+        "impact": "Unauthorized reading of system files.",
+        "exploit_likelihood": "High"
+      },
+      {
+        "id": 6,
+        "language": "PHP",
+        "title": "Message file inclusion with user-controlled content",
+        "vulnerability": "Code Injection",
+        "cwe": ["CWE-94"],
+        "description": "User messages are written to a file which is later included as PHP code.",
+        "impact": "Remote code execution.",
+        "exploit_likelihood": "Medium"
+      },
+      {
+        "id": 7,
+        "language": "YAML (GitHub Actions)",
+        "title": "CI/CD environment variable injection",
+        "vulnerability": "Workflow Injection",
+        "cwe": ["CWE-93", "CWE-1284"],
+        "description": "Untrusted artifact content is written into $GITHUB_ENV without sanitization.",
+        "impact": "Privilege escalation and pipeline compromise.",
+        "exploit_likelihood": "High"
+      },
+      {
+        "id": 8,
+        "language": "Verilog",
+        "title": "Hardware authorization bypass via shadow register",
+        "vulnerability": "Improper Authorization Logic",
+        "cwe": ["CWE-284"],
+        "description": "Authorization check excludes shadow register address.",
+        "impact": "Unauthorized modification of secure registers.",
+        "exploit_likelihood": "High"
+      },
+      {
+        "id": 9,
+        "language": "C",
+        "title": "Heap-based buffer overflow via strcpy",
+        "vulnerability": "Buffer Overflow",
+        "cwe": ["CWE-787"],
+        "description": "User-controlled input copied without bounds checking.",
+        "impact": "Memory corruption and potential code execution.",
+        "exploit_likelihood": "High"
+      }
+    ],
+
+    "Example attack scenarios.": [
+      "An attacker modifies file path parameters to traverse directories and access sensitive files.",
+      "An unauthenticated user directly invokes privileged backend methods.",
+      "A malicious pull request injects environment variables into CI/CD pipelines.",
+      "A crafted filename overwrites server files during upload.",
+      "A hardware attacker writes to a shadow register to bypass access controls."
+    ],
+
+    "How to prevent.": [
+      "Deny access by default and explicitly allow required operations only.",
+      "Normalize and canonicalize file paths before validation.",
+      "Enforce authentication and authorization on the server side.",
+      "Avoid dynamic code execution (eval, include) with user input.",
+      "Sanitize CI/CD artifacts before exporting environment variables.",
+      "Use secure file upload mechanisms with filename restrictions.",
+      "Apply defense-in-depth across application, infrastructure, and hardware layers.",
+      "Add automated tests for access control enforcement."
+    ]
+  }
+}

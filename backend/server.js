@@ -16,7 +16,7 @@ app.use(cookieParser());
 
 app.use(
   cors({
-    origin: process.env.URL,
+    origin: process.env.URL || "http://localhost:5173",
     credentials: true
   })
 );
@@ -143,6 +143,7 @@ app.post("/ask", upload.single("file"), async (req, res) => {
   }
 });
 
-app.listen(3000, () => {
-  console.log("Server running on port 3000");
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
 });

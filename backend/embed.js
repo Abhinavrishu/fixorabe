@@ -11,7 +11,6 @@ const supabase = createClient(
   process.env.SUPABASE_KEY
 );
 
-// ---------- AI CHUNKER ----------
 async function agenticChunking(text) {
 
   const model = genAI.getGenerativeModel({
@@ -53,7 +52,6 @@ strictly follow the format and command never explain after json
   console.log()
 }
 
-// ---------- EMBEDDING ----------
 async function embed(text) {
 
   const model = genAI.getGenerativeModel({
@@ -65,7 +63,6 @@ async function embed(text) {
   return res.embedding.values;
 }
 
-// ---------- MAIN PIPELINE ----------
 async function run() {
 
   const folderPath = "./data";

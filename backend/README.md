@@ -78,11 +78,35 @@ This approach **reduces hallucinations** and ensures **source-backed responses**
 
 ---
 
-## ▶️ Run Fixora Backend Locally
+## 🗄️ Vector Database Setup (Supabase pgvector)
 
+1. Create a dedicated Supabase project for **Fixora**.
+2. Go to the **SQL Editor** in your Supabase dashboard.
+3. Copy and run the entire script from [`setup_vector_db.sql`](./setup_vector_db.sql).
+   This script:
+   - Enables the `vector` extension (`pgvector`).
+   - Creates the `documents` table with `VECTOR(768)` (matching Gemini `text-embedding-004`).
+   - Builds an `HNSW` cosine similarity index for fast searches.
+   - Configures Row Level Security (RLS) policies.
+   - Creates the `match_documents` RPC function for similarity search.
+4. Copy your Supabase Project URL and Anon/Service Key into `.env`:
+   ```env
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_KEY=your_supabase_key
+   GEMINI_API_KEY=your_gemini_api_key
+   ```
+5. Ingest OWASP documents into the vector database:
+   ```bash
+   node embed.js
+   ```
+
+---
+
+## ▶️ Run Fixora Backend Locally
 
 ```bash
 git clone https://github.com/Abhinavrishu/fixorabe.git fixora
 cd fixora
 npm install
 node server.js
+```

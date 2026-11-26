@@ -1,0 +1,42 @@
+{
+  "title": "Axx:2025 Improper Input Validation & Memory Safety",
+  "sections": {
+    "Background.": "Improper input validation and memory safety issues remain widespread across modern applications. These weaknesses appear in low-level languages like C/C++ as buffer overflows and underwrites, as well as in higher-level languages through unsafe deserialization, path traversal, and unchecked size calculations. Such vulnerabilities frequently lead to remote code execution, privilege escalation, data leakage, and system compromise.",
+    
+    "Score table.": "CWEs Mapped | Max Incidence Rate | Avg Incidence Rate | Max Coverage | Avg Coverage | Avg Weighted Exploit | Avg Weighted Impact | Total Occurrences | Total CVEs\n60+ | 18.90% | 3.21% | 100.00% | 39.45% | 7.61 | 4.12 | 1,420,000+ | 28,000+",
+    
+    "Description.": "Improper validation of inputs, memory boundaries, and serialized data allows attackers to manipulate application behavior beyond intended limits. Common weaknesses include:\n- Buffer overflows and underwrites due to unchecked memory operations.\n- Integer overflows, signed-to-unsigned conversion errors, and off-by-one mistakes.\n- Path traversal caused by improper file path validation.\n- Unsafe deserialization of untrusted data.\n- Failure to validate user-controlled filenames, sizes, or object contents.\n- Incorrect assumptions about encoding expansion.\n- Improper bounds checking during string manipulation.\nThese issues often allow attackers to read or overwrite sensitive memory, access unauthorized files, or execute arbitrary code.",
+    
+    "How to prevent.": "Effective prevention requires defensive programming practices:\n- Validate all inputs strictly at trust boundaries.\n- Enforce size limits before memory allocation or copying.\n- Use safe alternatives to dangerous functions (e.g., strncpy, snprintf).\n- Always check return values and error codes.\n- Normalize and canonicalize file paths before use.\n- Enforce allowlists for file system access.\n- Avoid unsafe deserialization; use signed or schema-validated formats.\n- Apply compiler protections (ASLR, DEP, stack canaries).\n- Use modern memory-safe languages where feasible.\n- Perform static analysis, fuzzing, and secure code reviews.",
+    
+    "Example attack scenarios.": {
+      "Scenario #1: Path Traversal": "An application constructs file paths using user-controlled input without proper normalization. An attacker supplies '../etc/passwd', causing the application to read sensitive system files.",
+      
+      "Scenario #2: Buffer Overflow via memcpy": "A function returns -1 on error, but the return value is passed directly to memcpy(). Due to signed-to-unsigned conversion, memcpy copies a massive amount of memory, corrupting the heap.",
+      
+      "Scenario #3: Unsafe Deserialization (Java)": "An application deserializes an object from disk without verifying its origin. An attacker replaces the file with a malicious object, leading to arbitrary code execution.",
+      
+      "Scenario #4: Unsafe Deserialization (Python Pickle)": "Pickle data is decoded from user-controlled headers. A crafted pickle object triggers subprocess execution during deserialization.",
+      
+      "Scenario #5: Encoding Expansion Overflow": "An input validation step checks string length before encoding. Encoding expands characters more than expected, overflowing the destination buffer.",
+      
+      "Scenario #6: Off-by-One Allocation Error": "An array is allocated for N elements but later writes a NULL terminator at index N, causing an out-of-bounds write.",
+      
+      "Scenario #7: Buffer Underwrite": "A trimming function decrements an index below zero when processing an all-whitespace string, leading to memory access outside the buffer."
+    },
+    
+    "Technologies.": [
+      "C / C++ (Very Common)",
+      "Java",
+      "Python",
+      "Perl",
+      "Web Applications",
+      "ICS / OT Systems",
+      "AI/ML Pipelines"
+    ],
+    
+    "Likelihood Of Exploit.": "High",
+    
+    "Impact.": "Successful exploitation can result in denial of service, information disclosure, privilege escalation, remote code execution, and full system compromise."
+  }
+}
