@@ -3,6 +3,7 @@ import { reciprocalRankFusion } from "./rrf.js";
 import { mmr } from "./mmr.js";
 import { generateFromSelection } from "./rag.js";
 import { vectorSearch } from "./vectorSearch.js";
+import { splitIntoChunks } from "./chunkText.js";
 
 function unit(values) {
   const norm = Math.hypot(...values);
@@ -109,6 +110,15 @@ const malformed = mmr({
 });
 assert.equal(malformed[0].id, 6);
 
+const direct = await generateFromSelection({
+  selected: [{ id: 1, content: "ctx", source: "A01.json", topic: "access" }],
+  standalone: "question",
+  history: [],
+  answer: async () => "taught concept\nQ1. What is it?\nA1. Access control.",
+  merge: async () => { throw new Error("merge should not run"); }
+});
+assert.equal(direct, "taught concept\nQ1. What is it?\nA1. Access control.");
+
 await assert.rejects(
   () => generateFromSelection({
     selected: [{ id: 1, content: "ctx", source: "A01.json", topic: "access" }],
@@ -118,17 +128,6 @@ await assert.rejects(
     merge: async () => "should not merge"
   }),
   /gemini down/
-);
-
-await assert.rejects(
-  () => generateFromSelection({
-    selected: [{ id: 1, content: "ctx", source: "A01.json", topic: "access" }],
-    standalone: "question",
-    history: [],
-    answer: async () => "partial report",
-    merge: async () => { throw new Error("merge down"); }
-  }),
-  /merge down/
 );
 
 const started = performance.now();
@@ -158,3 +157,7 @@ console.log(JSON.stringify({
   rrfMmrMsFor200Runs: Number(elapsed.toFixed(3)),
   supabaseFailure
 }, null, 2));
+
+const chunked = splitIntoChunks(`${"Access control fails when the server trusts the client. ".repeat(40)}\n\n${"Log the denied request. ".repeat(40)}`, { size: 500, overlap: 40 });
+assert.ok(chunked.length >= 2);
+assert.ok(chunked.every((part) => part.length <= 500));

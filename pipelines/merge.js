@@ -15,7 +15,9 @@ export async function mergeAnswers(partialAnswers, history = []) {
 
   const prompt = `
 Merge the following answers into ONE final response.
-Keep the six-section Fixora report format.
+Keep this order:
+1. Teach the concept.
+2. Practice questions with answers (Q1/A1, Q2/A2, Q3/A3).
 Stay continuous with the conversation.
 Do not add new information.
 

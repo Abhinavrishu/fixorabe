@@ -5,6 +5,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import "dotenv/config";
 import { runRAG } from "./pipelines/rag.js";
+import { ingestUploadedFile } from "./pipelines/ingestDocument.js";
 
 const app = express();
 const upload = multer({ dest: "uploads/" });
@@ -51,30 +52,54 @@ function normalizeHistory(raw) {
 }
 
 app.post("/ask", upload.single("file"), async (req, res) => {
-  try {
-    let userText;
+  const started = Date.now();
+  let uploadedPath = req.file?.path;
 
-    if (req.body.text) {
-      userText = req.body.text;
-    } else if (req.file) {
-      userText = await extractPDF(req.file.path);
+  try {
+    const question = typeof req.body.text === "string" ? req.body.text.trim() : "";
+    const history = normalizeHistory(req.body.history);
+    let ingested = null;
+
+    if (req.file) {
+      const ingestStarted = Date.now();
+      ingested = await ingestUploadedFile(req.file);
+      console.log(`ingest ${ingested.source}: ${ingested.count} chunks in ${Date.now() - ingestStarted}ms`);
       fs.unlinkSync(req.file.path);
-    } else {
+      uploadedPath = null;
+    }
+
+    if (!question && !ingested) {
       return res.status(400).json({
         error: "Send text or file"
       });
     }
 
-    const history = normalizeHistory(req.body.history);
-    const answer = await runRAG(userText, history);
+    const askStarted = Date.now();
+    const answer = ingested && !question
+      ? await runRAG(
+        `Teach the main concepts in the uploaded document "${ingested.source}", then give practice questions and answers.`,
+        history,
+        {
+          source: ingested.source,
+          sourceOnly: true,
+          fallbackDocs: ingested.chunks.slice(0, 6)
+        }
+      )
+      : await runRAG(question, history, ingested
+        ? { source: ingested.source, fallbackDocs: ingested.chunks.slice(0, 6) }
+        : {});
+
+    console.log(`answer in ${Date.now() - askStarted}ms, total ${Date.now() - started}ms`);
 
     res.json({
-      answer
+      answer,
+      ingested: ingested ? { source: ingested.source, chunks: ingested.count } : undefined
     });
   } catch (err) {
     console.error(err);
+    if (uploadedPath && fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath);
     res.status(500).json({
-      error: "RAG pipeline failed"
+      error: err.message || "RAG pipeline failed"
     });
   }
 });

@@ -1,5 +1,7 @@
 import { genAI } from "../lib/clients.js";
 
+const FOLLOW_UP = /\b(that|this|it|those|them|same|above|previous|earlier|second|third|first|fix it|why|how|more|again|continue|the issue|that issue)\b/i;
+
 function formatHistory(history) {
   return history
     .map((turn) => `${turn.role === "assistant" ? "Fixora" : "User"}: ${turn.text}`)
@@ -7,7 +9,9 @@ function formatHistory(history) {
 }
 
 export async function contextualize(question, history = []) {
+  const words = question.trim().split(/\s+/).filter(Boolean);
   if (!history.length) return question;
+  if (words.length > 8 && !FOLLOW_UP.test(question)) return question;
 
   const model = genAI.getGenerativeModel({
     model: "gemini-3.8-flash"

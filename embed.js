@@ -1,7 +1,9 @@
 import fs from "fs";
 import path from "path";
 import "dotenv/config";
-import { genAI, pool } from "./lib/clients.js";
+import { pool } from "./lib/clients.js";
+import { chunksFromDocument } from "./pipelines/chunkText.js";
+import { embed as embedChunk } from "./pipelines/embed.js";
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,55 +20,6 @@ async function withRetry(fn, retries = 3) {
   }
 }
 
-async function agenticChunking(text) {
-  const model = genAI.getGenerativeModel({
-    model: process.env.CHUNK_MODEL || "gemini-3.8-flash"
-  });
-
-  const prompt = `
-You are an intelligent chunking agent.
-
-Split the text into meaningful chunks.
-Rules:
-- split by topic change
-- keep context intact
-- chunk size 150–500 tokens
-- output valid JSON ONLY
-
-Format:
-[
- { "topic": "...", "chunk": "..." }
-]
-
-TEXT:
-${text}
-strictly follow the format and command never explain after json
-`;
-
-  const res = await model.generateContent(prompt);
-
-  if (
-    !res.response ||
-    !res.response.candidates ||
-    res.response.candidates.length === 0
-  ) {
-    throw new Error("Gemini returned no output");
-  }
-  return JSON.parse(res.response.candidates[0].content.parts[0].text.replace(/```(json)?/g, '').trim());
-}
-
-async function embed(text) {
-  const model = genAI.getGenerativeModel({
-    model: "gemini-embedding-001"
-  });
-
-  const res = await model.embedContent({
-    content: { parts: [{ text }] },
-    outputDimensionality: 768
-  });
-  return res.embedding.values;
-}
-
 async function run() {
   const folderPath = "./data";
   const files = fs.readdirSync(folderPath);
@@ -80,33 +33,43 @@ async function run() {
       const json = JSON.parse(
         fs.readFileSync(path.join(folderPath, file), "utf-8")
       );
-
-      const fullText = JSON.stringify(json);
-      const chunks = await withRetry(() => agenticChunking(fullText));
+      const chunks = chunksFromDocument(json, file);
       console.log("Chunks:", chunks.length);
+      const insertedIds = [];
+      let fileFailed = 0;
 
-      for (let i = 0; i < chunks.length; i++) {
-        try {
-          const vector = await withRetry(() => embed(chunks[i].chunk));
-          const vectorStr = `[${vector.join(",")}]`;
+      for (let i = 0; i < chunks.length; i += 4) {
+        const batch = chunks.slice(i, i + 4);
+        const vectors = await Promise.all(batch.map((item) => withRetry(() => embedChunk(item.chunk))));
 
-          await pool.query(
-            "INSERT INTO documents (content, embedding, topic, source) VALUES ($1, $2::vector, $3, $4)",
-            [chunks[i].chunk, vectorStr, chunks[i].topic, file]
-          );
-          console.log(`  ${file} | Chunk ${i} inserted`);
-          totalInserted++;
-        } catch (chunkErr) {
-          console.error(`  ${file} | Chunk ${i} failed: ${chunkErr.message}`);
-          totalFailed++;
+        for (let j = 0; j < batch.length; j++) {
+          const index = i + j;
+          try {
+            const vectorStr = `[${vectors[j].join(",")}]`;
+            const inserted = await pool.query(
+              "INSERT INTO documents (content, embedding, topic, source) VALUES ($1, $2::vector, $3, $4) RETURNING id",
+              [batch[j].chunk, vectorStr, batch[j].topic, file]
+            );
+            if (inserted.rows?.[0]?.id != null) insertedIds.push(inserted.rows[0].id);
+            console.log(`  ${file} | Chunk ${index} inserted`);
+            totalInserted++;
+          } catch (chunkErr) {
+            console.error(`  ${file} | Chunk ${index} failed: ${chunkErr.message}`);
+            fileFailed++;
+            totalFailed++;
+          }
         }
-        await delay(1000);
+      }
+
+      if (insertedIds.length && fileFailed === 0) {
+        await pool.query(
+          "DELETE FROM documents WHERE source = $1 AND NOT (id = ANY($2::bigint[]))",
+          [file, insertedIds]
+        );
       }
     } catch (fileErr) {
       console.error(`  ${file} skipped: ${fileErr.message}`);
     }
-
-    await delay(2000);
   }
 
   console.log(`\nDone. Inserted: ${totalInserted} | Failed: ${totalFailed}`);
