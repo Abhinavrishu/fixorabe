@@ -10,7 +10,7 @@ export async function contextualize(question, history = []) {
   if (!history.length) return question;
 
   const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash"
+    model: "gemini-3.8-flash"
   });
 
   const prompt = `

@@ -24,19 +24,16 @@ const url = "https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control";
 
       while (el && el.tagName !== "H2") {
 
-        // paragraph
         if (el.tagName === "P") {
           content += el.innerText + "\n";
         }
 
-        // list
         if (el.tagName === "UL") {
           el.querySelectorAll("li").forEach(li => {
             content += "- " + li.innerText + "\n";
           });
         }
 
-        // table
         if (el.querySelector("table")) {
           el.querySelectorAll("tr").forEach(row => {
             const cols = [...row.querySelectorAll("td,th")]
@@ -56,7 +53,7 @@ const url = "https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control";
   });
 
   fs.writeFileSync("A01.json", JSON.stringify(data, null, 2));
-  console.log("✅ A01 scraped properly");
+  console.log("A01 scraped properly");
 
   await browser.close();
 })();

@@ -2,7 +2,7 @@ import { genAI } from "../lib/clients.js";
 
 export async function generateMultiQueries(userQuery) {
   const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash"
+    model: "gemini-3.8-flash"
   });
 
   const prompt = `

@@ -1,4 +1,4 @@
-import { supabase } from "../lib/clients.js";
+import { pool } from "../lib/clients.js";
 import { parseEmbedding } from "./mmr.js";
 
 export async function attachEmbeddings(documents) {
@@ -10,14 +10,12 @@ export async function attachEmbeddings(documents) {
 
   if (!missingIds.length) return documents;
 
-  const { data, error } = await supabase
-    .from("documents")
-    .select("id, embedding")
-    .in("id", missingIds);
+  const res = await pool.query(
+    "SELECT id, embedding FROM documents WHERE id = ANY($1::bigint[])",
+    [missingIds]
+  );
 
-  if (error) throw error;
-
-  const byId = new Map((data || []).map((row) => [String(row.id), row.embedding]));
+  const byId = new Map((res.rows || []).map((row) => [String(row.id), row.embedding]));
 
   return documents.map((doc) => {
     if (parseEmbedding(doc.embedding)) return doc;
